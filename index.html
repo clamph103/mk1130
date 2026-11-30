@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>원소 기호와 이온식 퀴즈</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, "Malgun Gothic", sans-serif; color: #172b26; background: #eef4ee; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { max-width: 660px; margin: auto; padding: clamp(24px, 7vw, 68px) 18px; }
+  header { margin-bottom: 28px; }
+  h1 { font-size: clamp(28px, 6vw, 44px); letter-spacing: -.06em; margin: 0; }
+  h2 { margin: 0 0 12px; letter-spacing: -.04em; }
+  p { line-height: 1.55; margin: 8px 0; }
+  .muted { color: #49665b; }
+  .panel { background: white; border: 1px solid #d6e3d9; border-radius: 22px; padding: clamp(18px, 5vw, 34px); box-shadow: 0 12px 36px #173c2910; }
+  fieldset { border: 0; margin: 0 0 20px; padding: 0; }
+  legend, label[for] { font-weight: 700; margin-bottom: 8px; }
+  .choices, .actions, .summary { display: flex; gap: 10px; flex-wrap: wrap; }
+  .choice, .summary > div { flex: 1 1 130px; border-radius: 12px; background: #edf5ef; padding: 14px; }
+  .choice { cursor: pointer; }
+  .choice:has(input:checked) { outline: 2px solid #20644c; }
+  input[type="radio"] { accent-color: #20644c; }
+  button, #answer { font: inherit; border-radius: 10px; min-height: 46px; }
+  button { padding: 10px 18px; border: 1px solid transparent; font-weight: 700; cursor: pointer; background: #20644c; color: white; }
+  button:hover { background: #154b38; }
+  button.secondary { background: white; color: #205740; border-color: #a3bdb0; }
+  button.secondary:hover { background: #edf5ef; }
+  :focus-visible { outline: 3px solid #347b63; outline-offset: 3px; }
+  progress { width: 100%; height: 10px; accent-color: #20644c; }
+  #question { font-size: clamp(25px, 6vw, 38px); margin-top: 16px; overflow-wrap: anywhere; }
+  label[for="answer"] { display: block; }
+  #answer { width: 100%; border: 1px solid #8eae9e; padding: 8px 12px; font-size: 20px; }
+  .actions { margin-top: 18px; }
+  #feedback { margin-top: 12px; font-weight: 650; overflow-wrap: anywhere; }
+  .wrong { color: #994026; }
+  .summary { margin-bottom: 22px; }
+  .summary strong { display: block; font-size: 32px; }
+  #review { padding-left: 24px; }
+  #review li { margin-bottom: 12px; overflow-wrap: anywhere; }
+  #review span, #receipt li span { display: block; }
+  #receipt { display: none; }
+  @page { margin: 0; }
+  @media print {
+    :root, body { background: white; color: black; }
+    body > *:not(#receipt) { display: none !important; }
+    #receipt { display: block; width: 72mm; padding: 3mm; font-size: 11pt; overflow-wrap: anywhere; }
+    #receipt h2 { font-size: 16pt; border-bottom: 1px solid black; padding-bottom: 2mm; }
+    #receipt ol { padding-left: 6mm; }
+    #receipt li { break-inside: avoid; margin-bottom: 2mm; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>원소 기호와 이온식 퀴즈</h1><p class="muted">이름을 보고 식을 써 보세요. 틀린 문제는 영수증으로 뽑아 복습할 수 있어요.</p></header>
+
+  <form id="setup" class="panel">
+    <fieldset class="choices">
+      <legend>연습할 내용</legend>
+      <label class="choice"><input type="radio" name="mode" value="elements"> 원소 기호</label>
+      <label class="choice"><input type="radio" name="mode" value="ions"> 이온식</label>
+      <label class="choice"><input type="radio" name="mode" value="mixed" checked> 섞어서</label>
+    </fieldset>
+    <button type="submit">10문제 시작</button>
+  </form>
+
+  <section id="quiz" class="panel" hidden>
+    <p id="progress-label" class="muted"></p>
+    <progress id="progress" aria-labelledby="progress-label"></progress>
+    <h2 id="question"></h2>
+    <form id="answer-form">
+      <label for="answer">답</label>
+      <input id="answer" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="hint">
+      <p id="hint" class="muted"></p>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <button id="check" type="submit">채점</button>
+        <button id="skip" class="secondary" type="button">모르겠어요</button>
+        <button id="next" type="submit" hidden>다음 문제</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="result" class="panel" hidden>
+    <h2 id="result-title" tabindex="-1">퀴즈 결과</h2>
+    <div class="summary">
+      <div>맞힌 개수<strong id="correct-count"></strong></div>
+      <div>틀린 개수<strong id="wrong-count"></strong></div>
+    </div>
+    <h3>오답 목록</h3>
+    <ol id="review"></ol>
+    <p id="perfect" hidden>모두 맞혔어요!</p>
+    <div class="actions">
+      <button id="print" type="button">오답 인쇄</button>
+      <button id="retry" class="secondary" type="button">오답 다시 풀기</button>
+      <button id="restart" class="secondary" type="button">새 퀴즈</button>
+    </div>
+  </section>
+</main>
+<section id="receipt" aria-label="인쇄용 오답 영수증"></section>
+
+<script>
+const elements = [
+  ["수소", "H"], ["헬륨", "He"], ["리튬", "Li"], ["베릴륨", "Be"],
+  ["붕소", "B"], ["탄소", "C"], ["질소", "N"], ["산소", "O"],
+  ["플루오린", "F"], ["네온", "Ne"], ["나트륨", "Na"], ["마그네슘", "Mg"],
+  ["알루미늄", "Al"], ["규소", "Si"], ["인", "P"], ["황", "S"],
+  ["염소", "Cl"], ["아르곤", "Ar"], ["칼륨", "K"], ["칼슘", "Ca"],
+  ["철", "Fe"], ["구리", "Cu"], ["아연", "Zn"], ["은", "Ag"]
+];
+const ions = [
+  ["수소 이온", "H⁺"], ["나트륨 이온", "Na⁺"],
+  ["칼륨 이온", "K⁺"], ["은 이온", "Ag⁺"],
+  ["마그네슘 이온", "Mg²⁺"], ["칼슘 이온", "Ca²⁺"],
+  ["알루미늄 이온", "Al³⁺"], ["염화 이온", "Cl⁻"],
+  ["산화 이온", "O²⁻"], ["수산화 이온", "OH⁻"],
+  ["질산 이온", "NO₃⁻"], ["황산 이온", "SO₄²⁻"],
+  ["탄산 이온", "CO₃²⁻"], ["암모늄 이온", "NH₄⁺"]
+];
+
+const $ = (id) => document.getElementById(id);
+const elementQuestions = elements.map(([name, answer]) => ({ name, answer, display: answer, ion: false }));
+const ionQuestions = ions.map(([name, display]) => ({ name, display, ion: true }));
+let questions = [];
+let results = [];
+let position = 0;
+let graded = false;
+
+function shuffled(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function matches(question, value) {
+  if (!question.ion) return value === question.answer;
+  const typed = value.replace(/\s/g, "").replace(/−/g, "-");
+  const chargeStart = question.display.search(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/);
+  const formula = question.display.slice(0, chargeStart);
+  const superscript = question.display.slice(chargeStart);
+  const charge = superscript.normalize("NFKC").replace(/−/g, "-");
+  const chargeForms = charge.length === 1 ? [charge, "1" + charge] : [charge];
+  return [formula, formula.normalize("NFKC")].some((base) =>
+    typed === base + superscript ||
+    chargeForms.some((form) => typed === base + form || typed === base + "^" + form)
+  );
+}
+
+function begin(selection) {
+  questions = selection;
+  results = [];
+  position = 0;
+  $("receipt").replaceChildren();
+  $("setup").hidden = true;
+  $("result").hidden = true;
+  $("quiz").hidden = false;
+  showQuestion();
+}
+
+function showQuestion() {
+  const question = questions[position];
+  graded = false;
+  $("progress-label").textContent = `${position + 1} / ${questions.length} · ${question.ion ? "이온식" : "원소 기호"}`;
+  $("progress").max = questions.length;
+  $("progress").value = position + 1;
+  $("question").textContent = question.name;
+  $("answer").value = "";
+  $("answer").readOnly = false;
+  $("hint").textContent = question.ion
+    ? "개수와 전하를 이어서 입력하세요. 예를 들어 SO₄²⁻는 SO42- 또는 SO4^2-로 쓸 수 있어요."
+    : "대문자와 소문자를 구분해서 입력하세요.";
+  $("feedback").textContent = "";
+  $("check").hidden = false;
+  $("skip").hidden = false;
+  $("next").hidden = true;
+  $("answer").focus();
+}
+
+function grade(skipped) {
+  if (graded) return;
+  const value = skipped ? "" : $("answer").value.trim();
+  if (!skipped && !value) {
+    $("feedback").textContent = "답을 입력하거나 ‘모르겠어요’를 눌러 주세요.";
+    $("answer").focus();
+    return;
+  }
+  const question = questions[position];
+  const correct = matches(question, value);
+  results.push({ question, value, correct });
+  graded = true;
+  $("feedback").classList.toggle("wrong", !correct);
+  $("feedback").textContent = correct ? "맞았어요!" : `정답은 ${question.display}예요.`;
+  $("answer").readOnly = true;
+  $("check").hidden = true;
+  $("skip").hidden = true;
+  $("next").hidden = false;
+  $("next").textContent = position + 1 === questions.length ? "결과 보기" : "다음 문제";
+  $("next").focus();
+}
+
+function wrongAnswers() {
+  return results.filter((entry) => !entry.correct);
+}
+
+function textElement(tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  return element;
+}
+
+function reviewList(list, mistakes) {
+  list.replaceChildren(...mistakes.map(({ question, value }) => {
+    const item = document.createElement("li");
+    item.append(
+      textElement("strong", question.name),
+      textElement("span", `내 답 ${value || "미응답"}`),
+      textElement("span", `정답 ${question.display}`)
+    );
+    return item;
+  }));
+}
+
+function showResult() {
+  const mistakes = wrongAnswers();
+  $("correct-count").textContent = results.length - mistakes.length;
+  $("wrong-count").textContent = mistakes.length;
+  reviewList($("review"), mistakes);
+  $("perfect").hidden = mistakes.length > 0;
+  $("retry").hidden = mistakes.length === 0;
+  $("quiz").hidden = true;
+  $("result").hidden = false;
+  $("result-title").focus();
+}
+
+function printResult() {
+  const mistakes = wrongAnswers();
+  const list = document.createElement("ol");
+  reviewList(list, mistakes);
+  $("receipt").replaceChildren(
+    textElement("h2", "원소 기호 · 이온식 오답"),
+    textElement("p", `맞힘 ${results.length - mistakes.length}개 · 틀림 ${mistakes.length}개`),
+    mistakes.length ? list : textElement("p", "틀린 문제가 없어요.")
+  );
+  window.print();
+}
+
+$("setup").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const mode = new FormData(event.currentTarget).get("mode");
+  const selection = mode === "mixed"
+    ? shuffled([...shuffled(elementQuestions).slice(0, 5), ...shuffled(ionQuestions).slice(0, 5)])
+    : shuffled(mode === "elements" ? elementQuestions : ionQuestions).slice(0, 10);
+  begin(selection);
+});
+$("answer-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!graded) {
+    grade(false);
+  } else if (position + 1 === questions.length) {
+    showResult();
+  } else {
+    position++;
+    showQuestion();
+  }
+});
+$("skip").addEventListener("click", () => grade(true));
+$("print").addEventListener("click", printResult);
+$("retry").addEventListener("click", () => begin(shuffled(wrongAnswers().map(({ question }) => question))));
+$("restart").addEventListener("click", () => {
+  $("receipt").replaceChildren();
+  $("result").hidden = true;
+  $("setup").hidden = false;
+  $("setup").querySelector(":checked").focus();
+});
+</script>
+</body>
+</html>
