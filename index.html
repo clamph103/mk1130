@@ -25,6 +25,7 @@
   input[type="radio"] { accent-color: #20644c; }
   button, #answer { font: inherit; border-radius: 10px; min-height: 46px; }
   button { padding: 10px 18px; border: 1px solid transparent; font-weight: 700; cursor: pointer; background: #20644c; color: white; }
+  button:disabled { opacity: .6; cursor: wait; }
   button:hover { background: #154b38; }
   button.secondary { background: white; color: #205740; border-color: #a3bdb0; }
   button.secondary:hover { background: #edf5ef; }
@@ -90,7 +91,7 @@
       <div>맞힌 개수<strong id="correct-count"></strong></div>
       <div>틀린 개수<strong id="wrong-count"></strong></div>
     </div>
-    <p id="ranking" class="muted"></p>
+    <p id="ranking" class="muted" role="status"></p>
     <h3>오답 목록</h3>
     <ol id="review"></ol>
     <p id="perfect" hidden>모두 맞혔어요!</p>
@@ -230,31 +231,53 @@ function reviewList(list, mistakes) {
   }));
 }
 
-function recordRank(correct) {
-  if (!quizMode) return "오답 복습은 등수 집계에서 제외돼요.";
-  const key = "mk1130-rank-v1:" + quizMode;
+function localRank(mode, correct, count) {
+  const key = "mk1130-rank-v1:" + mode;
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    const counts = Array.isArray(saved) && saved.length === questions.length + 1 &&
+    const counts = Array.isArray(saved) && saved.length === count + 1 &&
       saved.every((count) => Number.isSafeInteger(count) && count >= 0)
       ? saved
-      : Array(questions.length + 1).fill(0);
+      : Array(count + 1).fill(0);
     counts[correct]++;
     localStorage.setItem(key, JSON.stringify(counts));
     const total = counts.reduce((sum, count) => sum + count, 0);
     const rank = 1 + counts.slice(correct + 1).reduce((sum, count) => sum + count, 0);
-    return `내 등수 ${rank}등 / ${total}회 (이 브라우저의 같은 유형 기록)`;
+    return `같은 유형의 브라우저 기록 ${total}회 중 ${rank}등 · 전체 등수 연결 안 됨`;
   } catch {
     return "브라우저에 기록을 저장할 수 없어 등수를 표시할 수 없어요.";
   }
 }
 
-function showResult() {
+async function recordRank(mode, correct, count) {
+  try {
+    const response = await fetch("/api/rank", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode, score: correct }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error("Ranking unavailable");
+    const { rank, total } = await response.json();
+    if (!Number.isSafeInteger(rank) || !Number.isSafeInteger(total) ||
+        rank < 1 || total < rank) throw new Error("Invalid ranking");
+    return `같은 유형의 전체 기록 ${total}회 중 ${rank}등`;
+  } catch {
+    return localRank(mode, correct, count);
+  }
+}
+
+async function showResult() {
   if (!$("result").hidden) return;
   const mistakes = wrongAnswers();
   const correct = results.length - mistakes.length;
   $("correct-count").textContent = correct;
-  $("ranking").textContent = recordRank(correct);
+  const attempt = results;
+  const mode = quizMode;
+  $("print").disabled = Boolean(mode);
+  $("ranking").textContent = mode
+    ? "전체 등수 확인 중…"
+    : "오답 복습은 등수 집계에서 제외돼요.";
   $("wrong-count").textContent = mistakes.length;
   reviewList($("review"), mistakes);
   $("perfect").hidden = mistakes.length > 0;
@@ -262,6 +285,14 @@ function showResult() {
   $("quiz").hidden = true;
   $("result").hidden = false;
   $("result-title").focus();
+
+  if (mode) {
+    const ranking = await recordRank(mode, correct, attempt.length);
+    if (attempt === results && !$("result").hidden) {
+      $("ranking").textContent = ranking;
+      $("print").disabled = false;
+    }
+  }
 }
 
 function printResult() {
