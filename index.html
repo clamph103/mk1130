@@ -90,6 +90,7 @@
       <div>맞힌 개수<strong id="correct-count"></strong></div>
       <div>틀린 개수<strong id="wrong-count"></strong></div>
     </div>
+    <p id="ranking" class="muted"></p>
     <h3>오답 목록</h3>
     <ol id="review"></ol>
     <p id="perfect" hidden>모두 맞혔어요!</p>
@@ -128,6 +129,7 @@ let questions = [];
 let results = [];
 let position = 0;
 let graded = false;
+let quizMode = null;
 
 function shuffled(items) {
   const copy = [...items];
@@ -152,7 +154,9 @@ function matches(question, value) {
   );
 }
 
-function begin(selection) {
+function begin(selection, mode = null) {
+  quizMode = mode;
+  $("ranking").textContent = "";
   questions = selection;
   results = [];
   position = 0;
@@ -226,9 +230,31 @@ function reviewList(list, mistakes) {
   }));
 }
 
+function recordRank(correct) {
+  if (!quizMode) return "오답 복습은 등수 집계에서 제외돼요.";
+  const key = "mk1130-rank-v1:" + quizMode;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    const counts = Array.isArray(saved) && saved.length === questions.length + 1 &&
+      saved.every((count) => Number.isSafeInteger(count) && count >= 0)
+      ? saved
+      : Array(questions.length + 1).fill(0);
+    counts[correct]++;
+    localStorage.setItem(key, JSON.stringify(counts));
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const rank = 1 + counts.slice(correct + 1).reduce((sum, count) => sum + count, 0);
+    return `내 등수 ${rank}등 / ${total}회 (이 브라우저의 같은 유형 기록)`;
+  } catch {
+    return "브라우저에 기록을 저장할 수 없어 등수를 표시할 수 없어요.";
+  }
+}
+
 function showResult() {
+  if (!$("result").hidden) return;
   const mistakes = wrongAnswers();
-  $("correct-count").textContent = results.length - mistakes.length;
+  const correct = results.length - mistakes.length;
+  $("correct-count").textContent = correct;
+  $("ranking").textContent = recordRank(correct);
   $("wrong-count").textContent = mistakes.length;
   reviewList($("review"), mistakes);
   $("perfect").hidden = mistakes.length > 0;
@@ -245,6 +271,7 @@ function printResult() {
   $("receipt").replaceChildren(
     textElement("h2", "원소 기호 · 이온식 오답"),
     textElement("p", `맞힘 ${results.length - mistakes.length}개 · 틀림 ${mistakes.length}개`),
+    textElement("p", $("ranking").textContent),
     mistakes.length ? list : textElement("p", "틀린 문제가 없어요.")
   );
   window.print();
@@ -256,7 +283,7 @@ $("setup").addEventListener("submit", (event) => {
   const selection = mode === "mixed"
     ? shuffled([...shuffled(elementQuestions).slice(0, 5), ...shuffled(ionQuestions).slice(0, 5)])
     : shuffled(mode === "elements" ? elementQuestions : ionQuestions).slice(0, 10);
-  begin(selection);
+  begin(selection, mode);
 });
 $("answer-form").addEventListener("submit", (event) => {
   event.preventDefault();
